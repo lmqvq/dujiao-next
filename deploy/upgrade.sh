@@ -16,7 +16,9 @@ set -euo pipefail
 APP_DIR=/opt/lldcardujie-next
 BK_ROOT=$APP_DIR/backup
 CONTAINER=lldcardujie-next
-IMAGE_REPO=dujiaonext/dujiao-next
+# 默认用自建镜像（含 lldcard 分支的定制补丁）；要升官方镜像时：
+#   IMAGE_REPO=dujiaonext/dujiao-next ./upgrade.sh apply v1.6.2
+IMAGE_REPO=${IMAGE_REPO:-ghcr.io/lmqvq/dujiao-next}
 HEALTH_TIMEOUT=120
 
 c_ok()   { printf '\033[1;32m%s\033[0m\n' "$*"; }
@@ -100,7 +102,7 @@ cmd_apply() {
   new_id=$(docker inspect --format '{{.Id}}' "$IMAGE_REPO:$tag")
 
   c_info "切换 compose 到 $tag"
-  sed -i "s|image: ${IMAGE_REPO}:.*|image: ${IMAGE_REPO}:${tag}|" "$APP_DIR/compose.yaml"
+  sed -i -E "s|^([[:space:]]*)image:.*dujiao-next.*$|\1image: ${IMAGE_REPO}:${tag}|" "$APP_DIR/compose.yaml"
   python3 - "$APP_DIR/compose.override.yaml" "$new_id" <<'PY'
 import json, sys
 path, new_id = sys.argv[1], sys.argv[2]

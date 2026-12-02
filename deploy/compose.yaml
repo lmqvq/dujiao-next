@@ -1,11 +1,8 @@
-# lldcard 卡网生产 compose
-# 应用只绑 127.0.0.1:8320，对外由 Caddy 反代；Redis 不对外暴露。
-# 镜像 tag 由 /opt/lldcard-deploy/upgrade.sh 维护，同时会同步 compose.override.yaml 的 digest。
 name: lldcardujie-next
 
 services:
   app:
-    image: dujiaonext/dujiao-next:v1.6.1
+    image: ghcr.io/lmqvq/dujiao-next:v1.6.1-lld.3
     container_name: lldcardujie-next
     restart: unless-stopped
     depends_on:

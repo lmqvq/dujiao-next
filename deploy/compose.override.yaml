@@ -4,7 +4,7 @@
       "command": [
         "./dujiao-next"
       ],
-      "image": "sha256:dd10d5de363b6cbd8a9fea93ea52bc5392f611e4161e67f29e860b1bd812aacf",
+      "image": "sha256:069ead423312128959edd26f0eb1db7f696d29f65197c5b00dbd5624a9ce8d69",
       "pull_policy": "never"
     },
     "redis": {
