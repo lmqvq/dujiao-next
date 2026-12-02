@@ -595,17 +595,21 @@ func (h *AdminHandler) GetCardSecretTemplate(c *gin.Context) {
 	c.String(200, content)
 }
 
-// estimateCardSecretCount 估算导出的卡密条数（txt 一行一条，csv 去掉表头）。
+// estimateCardSecretCount 估算导出的卡密条数。
+// 末行可能没有换行符，需要单独补一行；csv 再减去表头。
 func estimateCardSecretCount(content []byte, format string) int {
 	if len(content) == 0 {
 		return 0
 	}
 	lines := bytes.Count(content, []byte("\n"))
-	if lines == 0 {
-		return 1
+	if content[len(content)-1] != '\n' {
+		lines++
 	}
 	if format == "csv" {
-		return lines - 1
+		lines--
+	}
+	if lines < 0 {
+		return 0
 	}
 	return lines
 }
