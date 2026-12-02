@@ -1,0 +1,87 @@
+# lldcard 卡网生产 compose
+# 应用只绑 127.0.0.1:8320，对外由 Caddy 反代；Redis 不对外暴露。
+# 镜像 tag 由 /opt/lldcard-deploy/upgrade.sh 维护，同时会同步 compose.override.yaml 的 digest。
+name: lldcardujie-next
+
+services:
+  app:
+    image: dujiaonext/dujiao-next:v1.6.1
+    container_name: lldcardujie-next
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8320:8080"
+    volumes:
+      - ./config.yml:/app/config.yml:ro
+      - ./db:/app/db
+      - ./uploads:/app/uploads
+      - ./logs:/app/logs
+    environment:
+      TZ: Asia/Shanghai
+      DJ_DEFAULT_ADMIN_USERNAME: ${DJ_DEFAULT_ADMIN_USERNAME:-}
+      DJ_DEFAULT_ADMIN_PASSWORD: ${DJ_DEFAULT_ADMIN_PASSWORD:-}
+    networks:
+      app_network:
+        ipv4_address: 172.30.32.2
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "5", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: 20m
+        max-file: "5"
+
+  redis:
+    image: redis:7-alpine
+    container_name: lldcardujie-next-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - "60"
+      - "1"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - ./redis-data:/data
+    environment:
+      TZ: Asia/Shanghai
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    networks:
+      app_network:
+        ipv4_address: 172.30.32.3
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+networks:
+  app_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.32.0/24
+          gateway: 172.30.32.1

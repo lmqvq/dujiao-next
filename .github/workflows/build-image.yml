@@ -1,0 +1,83 @@
+name: build-image
+
+# 目的：把 lldcard 分支构建成可直接部署的镜像，推到 GHCR。
+#
+# 什么时候用：
+#   - 你在 lldcard 分支改了后端代码，需要自建镜像
+#   - 只改配置/文案时不需要跑这个，直接用官方镜像即可
+#
+# 镜像地址：ghcr.io/<owner>/dujiao-next:<tag>
+# 服务器拉取（私有包需要先登录）：
+#   echo <PAT> | docker login ghcr.io -u <username> --password-stdin
+#   PAT 只需 read:packages 权限
+
+on:
+  push:
+    tags:
+      - 'v*-lld.*' # 例如 v1.6.1-lld.1
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要构建的 ref（分支或 commit）'
+        required: true
+        default: 'lldcard'
+      version:
+        description: '写入二进制的版本号（留空则用 ref 名）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: ver
+        run: |
+          set -euo pipefail
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            v="${{ github.event.inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            v="${GITHUB_REF_NAME}"
+          else
+            v="dev-$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Building version: $v"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/dujiao-next:${{ steps.ver.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/dujiao-next:lldcard-latest
+          build-args: |
+            APP_VERSION=${{ steps.ver.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Print digest
+        run: |
+          echo "镜像已推送：ghcr.io/${{ github.repository_owner }}/dujiao-next:${{ steps.ver.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,15 @@
+{
+  "services": {
+    "app": {
+      "command": [
+        "./dujiao-next"
+      ],
+      "image": "sha256:dd10d5de363b6cbd8a9fea93ea52bc5392f611e4161e67f29e860b1bd812aacf",
+      "pull_policy": "never"
+    },
+    "redis": {
+      "image": "sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf",
+      "pull_policy": "never"
+    }
+  }
+}

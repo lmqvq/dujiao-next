@@ -1,0 +1,91 @@
+name: sync-upstream
+
+# 目的：让 fork 的 main 成为官方仓库的严格镜像，并在官方有新提交时，
+# 自动向定制分支 lldcard 发起一个合并 PR，人工审查后再合并。
+#
+# 分支约定：
+#   main      —— 只读镜像官方 dujiao-next/dujiao-next:main，不要在这里提交任何东西
+#   lldcard   —— 部署分支 = main + 本项目定制，日常修改都在这里
+#
+# 需要的仓库设置：
+#   Settings → Actions → General → Workflow permissions 选 "Read and write"
+#   Settings → General → Allow auto-merge（可选，方便 PR 自动合并）
+
+on:
+  schedule:
+    - cron: '23 */6 * * *' # 每 6 小时
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Add upstream remote
+        run: |
+          git remote add upstream https://github.com/dujiao-next/dujiao-next.git
+          git fetch upstream --tags --prune
+
+      - name: Detect new upstream commits
+        id: diff
+        run: |
+          set -euo pipefail
+          behind=$(git rev-list --count origin/main..upstream/main)
+          echo "behind=$behind" >> "$GITHUB_OUTPUT"
+          echo "upstream_head=$(git rev-parse --short upstream/main)" >> "$GITHUB_OUTPUT"
+          echo "upstream_date=$(git log -1 --format=%cd --date=short upstream/main)" >> "$GITHUB_OUTPUT"
+
+      - name: Fast-forward main to upstream
+        if: steps.diff.outputs.behind != '0'
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --ff-only upstream/main
+          git push origin main
+
+      - name: Open or refresh PR into lldcard
+        if: steps.diff.outputs.behind != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEHIND: ${{ steps.diff.outputs.behind }}
+          UP_HEAD: ${{ steps.diff.outputs.upstream_head }}
+          UP_DATE: ${{ steps.diff.outputs.upstream_date }}
+        run: |
+          set -euo pipefail
+          existing=$(gh pr list --base lldcard --head main --state open --json number --jq '.[0].number' || true)
+          body=$(cat <<EOF
+          官方上游有新提交：${BEHIND} 个，最新 ${UP_HEAD}（${UP_DATE}）
+
+          合并前请检查：
+          - [ ] 官方 release notes 是否提到数据库迁移 / 配置新增项
+          - [ ] \`config.yml.example\` 是否新增键（对比 \`git diff main~${BEHIND}..main -- config.yml.example\`）
+          - [ ] 合并后在本地跑一次 \`docker build\` 或等 build-image 流水线出镜像
+          EOF
+          )
+          if [ -n "$existing" ]; then
+            gh pr comment "$existing" --body "上游又更新了：${BEHIND} 个提交，最新 ${UP_HEAD}（${UP_DATE}）"
+          else
+            gh pr create --base lldcard --head main \
+              --title "chore: 同步官方上游 ${UP_HEAD}（${UP_DATE}）" \
+              --body "$body"
+          fi
+
+      - name: Summary
+        run: |
+          echo "上游领先 main: ${{ steps.diff.outputs.behind }} 个提交" >> "$GITHUB_STEP_SUMMARY"
+          echo "最新上游提交: ${{ steps.diff.outputs.upstream_head }}" >> "$GITHUB_STEP_SUMMARY"

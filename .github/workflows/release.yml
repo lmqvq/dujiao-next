@@ -1,9 +1,12 @@
 name: goreleaser
 
+# lldcard fork 说明：
+# 上游此工作流在 v* tag 上触发 goreleaser 发布，并把镜像推到 Docker Hub 的
+# dujiaonext/* 命名空间。fork 既没有 DOCKERHUB_TOKEN，也不应该往官方命名空间推镜像。
+# 本 fork 的自建镜像走 .github/workflows/build-image.yml（推 GHCR），
+# 因此这里收窄为仅手动触发，避免打 v1.6.1-lld.1 之类 tag 时误跑。
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -55,6 +58,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # 注意：此 job 需要 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN 才能跑通，
+      # fork 里没有这两个 secret，保持手动触发即可，不要启用。
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
