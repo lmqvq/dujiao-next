@@ -122,7 +122,13 @@ footer.site a{color:var(--sub)}
 """
 
 
-def page(title, desc, keywords, canonical, body, jsonld=None, extra_head=""):
+def page(title, desc, keywords, canonical, body, jsonld=None, extra_head="", og_image=""):
+    og_block = ""
+    if og_image:
+        og_block = (
+            '\n  <meta property="og:image" content="%s">'
+            '\n  <meta name="twitter:image" content="%s">' % (e(og_image), e(og_image))
+        )
     ld = ""
     for item in (jsonld or []):
         ld += '\n  <script type="application/ld+json">%s</script>' % json.dumps(item, ensure_ascii=False)
@@ -139,7 +145,7 @@ def page(title, desc, keywords, canonical, body, jsonld=None, extra_head=""):
   <meta property="og:site_name" content="{BRAND}">
   <meta property="og:title" content="{e(title)}">
   <meta property="og:description" content="{e(desc)}">
-  <meta property="og:url" content="{e(canonical)}">
+  <meta property="og:url" content="{e(canonical)}">{og_block}
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{e(title)}">
   <meta name="twitter:description" content="{e(desc)}">
@@ -357,7 +363,8 @@ def build():
         ]
 
         write("products/%s.html" % safe_name(slug),
-              page(f"{title} - ¥{price} | {BRAND} 代充", clip(desc, 150), "、".join(uniq), url, body, ld))
+              page(f"{title} - ¥{price} | {BRAND} 代充", clip(desc, 150), "、".join(uniq), url, body, ld,
+                   og_image=img_url))
         built["products"] += 1
         urls.append(("/products/" + urllib.parse.quote(slug, safe="-_.~"), now_iso(), "0.8"))
 
@@ -396,16 +403,24 @@ def build():
         pcontent = loc(po.get("content")) or ""
         ptype = po.get("type") or "post"
         url = SITE + "/%s/%s" % ("notice" if ptype == "notice" else "blog", urllib.parse.quote(pslug, safe="-_.~"))
+        cover = po.get("thumbnail") or ""
+        cover_url = (SITE + cover) if cover.startswith("/") else cover
+        cover_html = ('<img src="%s" alt="%s" width="1200" height="630" '
+                      'style="width:100%%;height:auto;border-radius:14px;margin:0 0 20px" loading="lazy">'
+                      % (e(cover), e(ptitle))) if cover else ""
         body = f"""
 <div class="crumb"><a href="/">首页</a> › {e('服务说明' if ptype == 'notice' else '教程')} › {e(ptitle)}</div>
 <h1>{e(ptitle)}</h1>
 <p class="lead">{e(clip(psum, 160))}</p>
+{cover_html}
 <div class="card content">{pcontent}</div>
 <h2>常见问题</h2>
 {faq_html(GENERAL_FAQ[:3])}
 """
         write("%s/%s.html" % ("notice" if ptype == "notice" else "blog", safe_name(pslug)),
-              page(f"{ptitle} | {BRAND}", clip(psum, 150), f"{ptitle},{BRAND}", url, body, [breadcrumb_ld([("首页", "/"), (ptitle, "/")]), faq_ld(GENERAL_FAQ[:3])]))
+              page(f"{ptitle} | {BRAND}", clip(psum, 150), f"{ptitle},{BRAND}", url, body,
+                   [breadcrumb_ld([("首页", "/"), (ptitle, "/")]), faq_ld(GENERAL_FAQ[:3])],
+                   og_image=cover_url))
         built["posts"] += 1
         urls.append(("/%s/%s" % ("notice" if ptype == "notice" else "blog", urllib.parse.quote(pslug, safe="-_.~")), now_iso(), "0.5"))
 
@@ -588,11 +603,12 @@ def build():
         },
         faq_ld(GENERAL_FAQ),
     ]
+    home_og = SITE + "/uploads/common/2026/11/96c19b7c-855d-4e92-82e4-2d28b9c3177f.jpg"
     write("index.html", page(
         f"{BRAND} - ChatGPT Plus / Codex 海外会员代充 | USDT 支付 · 自动发货",
         f"{BRAND} 提供 ChatGPT Plus、Codex 额度充值、ChatGPT 菲区卡支付等海外会员代充服务。人民币标价，支持 USDT 等加密货币，支付后自动发放 CDK，正常 5 分钟内到账，充值成功提供 30 天订阅保障。",
         "ChatGPT Plus 代充,ChatGPT Plus 充值,Codex 额度充值,ChatGPT 菲区卡,海外会员代充,USDT 支付,自动发货,LLDCard",
-        SITE + "/", home_body, home_ld))
+        SITE + "/", home_body, home_ld, og_image=home_og))
     built["index"] = 1
 
     # --- products 列表页（同一份内容，路径 /products）
