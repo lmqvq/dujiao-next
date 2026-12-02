@@ -66,9 +66,21 @@ install -m 755 deploy/upgrade.sh /opt/lldcard-deploy/upgrade.sh
 
 ## 镜像来源
 
-- **默认**：官方公开镜像 `dujiaonext/dujiao-next:<tag>`，零构建成本。
+- **默认**：官方公开镜像 `dujiaonext/dujiao-next:<tag>`，零构建成本，多架构（amd64 + arm64）。
 - **改了后端代码时**：打 tag `vX.Y.Z-lld.N`，`build-image.yml` 产出
-  `ghcr.io/lmqvq/dujiao-next:vX.Y.Z-lld.N`，把 `compose.yaml` 的仓库地址换过去即可。
+  `ghcr.io/lmqvq/dujiao-next:vX.Y.Z-lld.N`（另有浮动 tag `lldcard-latest`），
+  单架构 `linux/amd64`，实测可匿名 `docker pull`。把 `compose.yaml` 的仓库地址换过去即可。
+
+首次构建记录：2026-12-03，tag `v1.6.1-lld.1`，耗时约 3 分钟，`completed / success`。
+
+## 仓库侧必须确认的开关
+
+> Settings → Actions → General → **Workflow permissions** → 选 **Read and write permissions** → Save
+
+- `build-image` 已实测可用（GITHUB_TOKEN 推 GHCR 成功），不依赖这个开关。
+- `sync-upstream` 需要它把上游提交 `git push` 回 `main`；若仓库是新建/fork 且沿用
+  GitHub 默认的只读策略，第一次定时运行会在 push 步骤失败。
+
 
 ## 与上游的分支关系
 
