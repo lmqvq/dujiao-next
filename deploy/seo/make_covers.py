@@ -59,10 +59,12 @@ IC_STEPS = '''<rect x="10" y="238" width="80" height="86" rx="12" fill="#60a5fa"
 IC_SHIELD = '''<path d="M150 40 L268 96 L268 196 C268 268 214 318 150 336 C86 318 32 268 32 196 L32 96 Z" fill="none" stroke="#34d399" stroke-width="14"/>
 <path d="M96 186 L138 230 L212 142" stroke="#34d399" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'''
 
-IC_VS = '''<rect x="4" y="96" width="126" height="200" rx="18" fill="#a78bfa" opacity="0.35"/>
+def ic_vs(price="118"):
+    """价格由 API 实时注入；$20 是美区官方参考值，保持固定。"""
+    return '''<rect x="4" y="96" width="126" height="200" rx="18" fill="#a78bfa" opacity="0.35"/>
 <rect x="170" y="56" width="126" height="240" rx="18" fill="#a78bfa" opacity="0.85"/>
 <text x="67" y="352" text-anchor="middle" fill="#c4b5fd" font-size="34" font-family="system-ui,sans-serif">$20</text>
-<text x="233" y="352" text-anchor="middle" fill="#ede9fe" font-size="34" font-family="system-ui,sans-serif">¥118</text>'''
+<text x="233" y="352" text-anchor="middle" fill="#ede9fe" font-size="34" font-family="system-ui,sans-serif">¥%s</text>''' % price
 
 IC_BATTERY = '''<rect x="10" y="122" width="248" height="112" rx="20" fill="none" stroke="#fbbf24" stroke-width="12"/>
 <rect x="262" y="158" width="24" height="40" rx="8" fill="#fbbf24"/>
@@ -90,7 +92,7 @@ POSTS = [
     ("usdt-buy-chatgpt-plus", GREEN, IC_USDT, "USDT 怎么买", "ChatGPT Plus 全流程"),
     ("chatgpt-plus-pro-duibi", VIOLET, IC_STEPS, "Plus / Pro 5X / 20X", "档位怎么选"),
     ("daichong-kaopu-ma", CYAN, IC_SHIELD, "ChatGPT Plus 代充", "靠谱吗？三个标准"),
-    ("chatgpt-feiqu-meiqu-jiage", AMBER, IC_VS, "菲区 vs 美区", "价格差多少"),
+    ("chatgpt-feiqu-meiqu-jiage", AMBER, ic_vs, "菲区 vs 美区", "价格差多少"),
     ("codex-edu-yongwan", AMBER, IC_BATTERY, "Codex 额度用完了", "四种处理方式"),
     ("usdt-zhuan-cuo-lian", ROSE, IC_CHAIN, "USDT 转错链", "能找回与找不回"),
     ("chatgpt-plus-vs-free", SLATE, IC_TWOBOX, "Plus 和免费版", "到底差在哪"),
@@ -98,18 +100,38 @@ POSTS = [
 ]
 
 
+def fetch_price(slug="ChatGPT-Plus", default="118"):
+    """从公开 API 取指定商品的当前价，失败则用默认值。"""
+    try:
+        import urllib.request
+        url = "http://127.0.0.1:8320/api/v1/public/products?page=1&page_size=200"
+        req = urllib.request.Request(url, headers={"User-Agent": "lldcard-covers/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        for p in data.get("data") or []:
+            if p.get("slug") == slug:
+                return ("%.2f" % float(p["price_amount"])).rstrip("0").rstrip(".")
+    except Exception as e:
+        print("fetch_price failed:", e)
+    return default
+
+
 def main():
     os.makedirs(OUT_ROOT, exist_ok=True)
+    plus_price = fetch_price()
+    print("ChatGPT Plus 当前价: ¥%s" % plus_price)
     con = sqlite3.connect(DB)
     cur = con.cursor()
     done = 0
     for slug, theme, icon, l1, l2 in POSTS:
-        svg = shell(theme, icon, l1, l2)
-        name = "%s.svg" % uuid.uuid4().hex
+        icon_svg = icon(plus_price) if callable(icon) else icon
+        svg = shell(theme, icon_svg, l1, l2)
+        name = "%s.svg" % slug  # 固定命名：改价重跑会覆盖，thumbnail 无需变更
         path = os.path.join(OUT_ROOT, name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(svg)
-        url = "%s/%s" % (URL_PREFIX, name)
+        # DB 指向 PNG：SVG 只是源文件，随后由 rsvg-convert 转成 PNG 供页面与 og:image 使用
+        url = "%s/%s.png" % (URL_PREFIX, slug)
         cur.execute("UPDATE posts SET thumbnail=? WHERE slug=?", (url, slug))
         print("%-32s %-42s %d bytes" % (slug, url, len(svg.encode())))
         done += 1

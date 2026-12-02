@@ -122,6 +122,30 @@ footer.site a{color:var(--sub)}
 """
 
 
+def price_text(v):
+    """118.00 -> 118；118.50 -> 118.5"""
+    try:
+        s = ("%.2f" % float(v)).rstrip("0").rstrip(".")
+        return s or "0"
+    except Exception:
+        return str(v)
+
+
+def apply_live_prices(html, price_map):
+    """把 <span class="dj-price" data-pid="N">¥xxx</span> 替换为商品当前价。
+    静态页因此永远显示实时价格，即使没人跑过 sync_prices.py。"""
+    if not html:
+        return html
+
+    def repl(m):
+        pid = m.group(1)
+        if pid in price_map:
+            return '<span class="dj-price" data-pid="%s">¥%s</span>' % (pid, price_map[pid])
+        return m.group(0)
+
+    return re.sub(r'<span class="dj-price" data-pid="(\d+)">¥[\d.]+</span>', repl, html)
+
+
 def page(title, desc, keywords, canonical, body, jsonld=None, extra_head="", og_image=""):
     og_block = ""
     if og_image:
@@ -270,6 +294,7 @@ def build():
 
     site_name = (cfg.get("brand") or {}).get("site_name") or BRAND
 
+    price_map = {str(p.get("id")): price_text(p.get("price_amount")) for p in products}
     built = {"index": 0, "products": 0, "categories": 0, "posts": 0}
     urls = []
 
@@ -400,7 +425,7 @@ def build():
         pslug = po.get("slug") or ("post%d" % po.get("id", 0))
         ptitle = loc(po.get("title")) or pslug
         psum = loc(po.get("summary")) or strip_tags(loc(po.get("content")))[:120]
-        pcontent = loc(po.get("content")) or ""
+        pcontent = apply_live_prices(loc(po.get("content")) or "", price_map)
         ptype = po.get("type") or "post"
         url = SITE + "/%s/%s" % ("notice" if ptype == "notice" else "blog", urllib.parse.quote(pslug, safe="-_.~"))
         cover = po.get("thumbnail") or ""
