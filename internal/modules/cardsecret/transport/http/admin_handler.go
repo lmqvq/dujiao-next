@@ -1,16 +1,19 @@
 package cardsecrethttp
 
 import (
+	"bytes"
 	"errors"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dujiao-next/internal/constants"
+	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
 	cardsecretapp "github.com/dujiao-next/internal/modules/cardsecret/application"
 	cardsecretdomain "github.com/dujiao-next/internal/modules/cardsecret/domain"
 	"github.com/dujiao-next/internal/platform/http/ginutil"
 	"github.com/dujiao-next/internal/platform/http/response"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,15 +31,55 @@ type Service interface {
 	ListBatches(productID, skuID uint, page, pageSize int) ([]cardsecretapp.CardSecretBatchSummary, int64, error)
 }
 
-type AdminHandler struct {
-	service Service
+// AuditRecorder 记录卡密敏感操作，用于事后追查导出/出库行为。
+// 允许为 nil：审计不可用时不阻塞业务。
+type AuditRecorder interface {
+	Record(input auditlogapp.AuthzRecord) error
 }
 
-func NewAdminHandler(service Service) *AdminHandler {
+type AdminHandler struct {
+	service Service
+	audit   AuditRecorder
+}
+
+func NewAdminHandler(service Service, audit AuditRecorder) *AdminHandler {
 	if service == nil {
 		panic("card secret admin handler: required dependency is nil")
 	}
-	return &AdminHandler{service: service}
+	return &AdminHandler{service: service, audit: audit}
+}
+
+// recordAudit 写入一条卡密操作审计。
+// 直接读 gin 上下文的 admin_id，不经过 ginutil.GetAdminID，
+// 避免在响应已写出后再次写错误响应。审计失败不影响主流程。
+func (h *AdminHandler) recordAudit(c *gin.Context, action, object string, detail jsonmap.JSON) {
+	if h == nil || h.audit == nil || c == nil {
+		return
+	}
+	raw, exists := c.Get("admin_id")
+	if !exists {
+		return
+	}
+	adminID, ok := raw.(uint)
+	if !ok || adminID == 0 {
+		return
+	}
+	if detail == nil {
+		detail = jsonmap.JSON{}
+	}
+	if _, hasResult := detail["result"]; !hasResult {
+		detail["result"] = "success"
+	}
+	_ = h.audit.Record(auditlogapp.AuthzRecord{
+		OperatorAdminID:  adminID,
+		OperatorUsername: strings.TrimSpace(c.GetString("username")),
+		Action:           action,
+		Role:             "card_secret",
+		Object:           object,
+		Method:           strings.ToUpper(c.Request.Method),
+		RequestID:        strings.TrimSpace(c.GetString("request_id")),
+		Detail:           detail,
+	})
 }
 
 // CreateCardSecretBatchRequest 批量录入卡密请求
@@ -414,6 +457,15 @@ func (h *AdminHandler) ExportCardSecrets(c *gin.Context) {
 	}
 
 	normalizedFormat := strings.ToLower(strings.TrimSpace(req.Format))
+	h.recordAudit(c, "card_secret.export", "card_secrets/export", jsonmap.JSON{
+		"format":       normalizedFormat,
+		"count":        estimateCardSecretCount(content, normalizedFormat),
+		"bytes":        len(content),
+		"ids_count":    len(req.IDs),
+		"batch_id":     req.BatchID,
+		"filter":       cardSecretFilterDetail(req.Filter),
+		"content_type": contentType,
+	})
 	filename := "card-secrets-" + time.Now().Format("20060102-150405") + "." + normalizedFormat
 	c.Header("Content-Type", contentType)
 	c.Header("Content-Disposition", "attachment; filename=\""+filename+"\"")
@@ -457,6 +509,16 @@ func (h *AdminHandler) ExportAvailableCardSecrets(c *gin.Context) {
 	}
 
 	normalizedFormat := strings.ToLower(strings.TrimSpace(req.Format))
+	h.recordAudit(c, "card_secret.export_available", "card_secrets/export-available", jsonmap.JSON{
+		"format":              normalizedFormat,
+		"count":               result.Count,
+		"bytes":               len(result.Content),
+		"product_id":          req.ProductID,
+		"sku_id":              req.SKUID,
+		"batch_id":            req.BatchID,
+		"limit":               req.Limit,
+		"delete_after_export": req.DeleteAfterExport,
+	})
 	filename := "card-secrets-available-" + time.Now().Format("20060102-150405") + "." + normalizedFormat
 	c.Header("Content-Type", result.ContentType)
 	c.Header("Content-Disposition", "attachment; filename=\""+filename+"\"")
@@ -531,4 +593,34 @@ func (h *AdminHandler) GetCardSecretTemplate(c *gin.Context) {
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=\"card-secrets-template.csv\"")
 	c.String(200, content)
+}
+
+// estimateCardSecretCount 估算导出的卡密条数（txt 一行一条，csv 去掉表头）。
+func estimateCardSecretCount(content []byte, format string) int {
+	if len(content) == 0 {
+		return 0
+	}
+	lines := bytes.Count(content, []byte("\n"))
+	if lines == 0 {
+		return 1
+	}
+	if format == "csv" {
+		return lines - 1
+	}
+	return lines
+}
+
+// cardSecretFilterDetail 把筛选条件转成审计明细；只记录是否用了卡密关键字，不落具体串。
+func cardSecretFilterDetail(filter *CardSecretQueryRequest) jsonmap.JSON {
+	if filter == nil {
+		return jsonmap.JSON{}
+	}
+	return jsonmap.JSON{
+		"product_id":   filter.ProductID,
+		"sku_id":       filter.SKUID,
+		"batch_id":     filter.BatchID,
+		"status":       filter.Status,
+		"batch_no":     filter.BatchNo,
+		"secret_query": filter.Secret != "",
+	}
 }
