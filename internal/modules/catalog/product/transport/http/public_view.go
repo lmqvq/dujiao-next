@@ -39,6 +39,7 @@ type publicProductView struct {
 	AutoStockAvailable   int64
 	StockStatus          string
 	IsSoldOut            bool
+	DisplaySales         int64
 }
 
 // toProductResp 将内部计算结构转换为公共 DTO
@@ -99,6 +100,7 @@ func (v *publicProductView) toProductResp() productpresenter.Product {
 		AutoStockAvailable:   domaincatalog.MaskStockInt64(mode, v.AutoStockAvailable),
 		StockStatus:          v.StockStatus,
 		IsSoldOut:            v.IsSoldOut,
+		DisplaySales:         v.DisplaySales,
 		PaymentChannelIDs:    productdomain.DecodePaymentChannelIDs(v.Product.PaymentChannelIDs),
 		Category:             categorypresenter.New(&v.Product.Category),
 		SKUs:                 skus,
@@ -146,6 +148,7 @@ func (h *PublicHandler) decoratePublicProduct(product *productdomain.Product, pr
 	displaySKUID := resolvePublicDisplaySKUID(product)
 	item.Product.PriceAmount = displayPrice
 	h.decorateProductStock(product, &item)
+	item.DisplaySales = SalesDisplayFor(product.ID)
 
 	// 获取所有活动规则用于前端展示
 	if promotions != nil {

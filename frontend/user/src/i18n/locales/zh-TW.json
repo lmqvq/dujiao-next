@@ -170,6 +170,7 @@
   },
   "products": {
     "priceAria": "價格 {price}",
+    "soldCount": "已售 {count} 件",
     "promotionPriceAria": "促銷價 {price}",
     "originalPriceAria": "原價 {price}",
     "quickBuyAria": "快速購買",

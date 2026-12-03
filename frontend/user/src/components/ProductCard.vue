@@ -138,8 +138,11 @@
             {{ tag }}
           </span>
         </span>
-        <span v-if="product.stock_status === 'low_stock'" class="shrink-0 font-medium text-warning">
-          {{ getStockStatusLabel(product) }}
+        <span class="flex shrink-0 items-center gap-1.5">
+          <span v-if="product.display_sales > 0" class="tabular-nums">{{ t('products.soldCount', { count: product.display_sales }) }}</span>
+          <span v-if="product.stock_status === 'low_stock'" class="font-medium text-warning">
+            {{ getStockStatusLabel(product) }}
+          </span>
         </span>
       </div>
 

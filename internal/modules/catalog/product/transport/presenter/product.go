@@ -39,6 +39,8 @@ type Product struct {
 	AutoStockAvailable   int64             `json:"auto_stock_available"`
 	StockStatus          string            `json:"stock_status"`
 	IsSoldOut            bool              `json:"is_sold_out"`
+	// DisplaySales 是前台展示销量（虚拟累计），仅用于展示，不参与库存与下单计算。
+	DisplaySales int64 `json:"display_sales,omitempty"`
 
 	PaymentChannelIDs []uint `json:"payment_channel_ids,omitempty"`
 

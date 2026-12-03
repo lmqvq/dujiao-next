@@ -248,6 +248,8 @@ func SetupRouter(cfg *config.Config, c *container.Container) *gin.Engine {
 	r.Use(middleware.LoggerMiddleware(log))
 	r.Use(middleware.CORSMiddleware(cfg.CORS))
 	r.Use(middleware.CallbackRouteMiddleware(c.SettingService, paymentCallbackHandler, paymentWebhookHandler, upstreamHandler))
+	// lldcard 定制：绑定前台展示销量（settings.product_sales_display）的读取器
+	producthttp.BindSalesDisplay(c.SettingService)
 
 	// 静态文件服务（上传的图片）必须放在前面。
 	// 所有上传文件一律禁止脚本：即使上传校验被绕过（如 telegram 场景不限扩展名、上游图片），

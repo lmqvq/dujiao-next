@@ -85,6 +85,14 @@
       <span class="truncate">{{ getStockStatusLabel(product) }}</span>
     </span>
 
+    <!-- 展示销量（lldcard 定制） -->
+    <span
+      v-if="product.display_sales > 0"
+      class="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden"
+    >
+      {{ t('products.soldCount', { count: product.display_sales }) }}
+    </span>
+
     <!-- 价格 -->
     <div class="flex shrink-0 flex-col items-end tabular-nums">
       <span
@@ -209,6 +217,13 @@
         class="inline-flex h-[22px] max-w-[9rem] items-center truncate rounded-[6px] border bg-secondary/50 px-2 text-[11px] font-medium text-muted-foreground"
       >
         {{ tag }}
+      </span>
+
+      <span
+        v-if="product.display_sales > 0"
+        class="inline-flex h-[22px] items-center rounded-[6px] border bg-secondary/70 px-2 font-mono text-[11px] font-medium text-muted-foreground"
+      >
+        {{ t('products.soldCount', { count: product.display_sales }) }}
       </span>
     </div>
 

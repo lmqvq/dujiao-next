@@ -32,6 +32,12 @@
         <component :is="stockPill.icon" class="h-3 w-3" />
         {{ stockPill.label }}
       </span>
+      <span
+        v-if="product.display_sales > 0"
+        class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground"
+      >
+        {{ t('products.soldCount', { count: product.display_sales }) }}
+      </span>
     </div>
 
     <div class="mt-auto flex items-end justify-between gap-2 px-1">

@@ -170,6 +170,7 @@
   },
   "products": {
     "priceAria": "Price {price}",
+    "soldCount": "{count} sold",
     "promotionPriceAria": "Promotional price {price}",
     "originalPriceAria": "Original price {price}",
     "quickBuyAria": "Quick buy",
