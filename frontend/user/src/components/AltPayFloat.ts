@@ -1,17 +1,19 @@
 /**
- * 站点定制：右下角「支付宝 / 微信分店」悬浮入口
+ * 站点定制：首页右下角「支付宝 / 微信分店」入口
  *
- * 背景：主站支付通道只有 USDT 链上收款，人民币用户需要去合作分店下单。
- * 实现：纯 DOM + 注入样式，不进入 Vue 组件树、不依赖主题变量与 i18n，
- *       由 main.ts 以 side-effect import 引入（升级官方代码时冲突面最小）。
+ * 业务背景：主站支付通道只有 USDT 链上收款，人民币用户需要去合作分店下单。
+ *
+ * 实现约束：
+ * - 纯 DOM + 注入样式，不进入 Vue 组件树，升级官方前端时冲突面最小
+ * - 颜色全部取站点主题变量（--ui-*），暗色模式自动跟随，不写死品牌色
+ * - 只在首页（pathname === '/'）出现，其他页面（结算/支付/控制台）一律不渲染
  */
 
 const ENTRY_URL = 'https://catfk.com/shop/lmqicu'
 const ROOT_ID = 'lldcard-altpay'
 const STYLE_ID = 'lldcard-altpay-style'
 const COLLAPSE_KEY = 'lldcard-altpay-collapsed'
-const HIDE_PREFIXES = ['/checkout', '/pay', '/reseller']
-const PATH_POLL_MS = 800
+const PATH_POLL_MS = 700
 
 const CSS = `
 #${ROOT_ID}{
@@ -31,82 +33,89 @@ const CSS = `
 @media (min-width:1024px){
   #${ROOT_ID}{bottom:calc(1.5rem + 3.75rem);right:24px}
 }
+/* 卡片：与站点 --ui-bg-elevated / --ui-border / --ui-radius 保持一致 */
 #${ROOT_ID} .apf-card{
   position:relative;
-  width:292px;
+  width:290px;
   max-width:calc(100vw - 32px);
-  padding:15px 16px 14px;
-  border-radius:14px;
-  background:#fff;
-  border:1px solid rgba(15,23,42,.07);
-  box-shadow:0 14px 36px rgba(15,23,42,.16),0 2px 8px rgba(15,23,42,.06);
+  padding:14px 16px 14px;
+  border-radius:var(--ui-radius-lg, 1rem);
+  background:var(--ui-bg-elevated, #fff);
+  border:1px solid var(--ui-border, rgba(0,0,0,.12));
+  box-shadow:var(--ui-shadow-card, 0 24px 52px -32px rgba(0,0,0,.35));
   animation:apf-pop .18s ease-out;
 }
-.dark #${ROOT_ID} .apf-card{
-  background:#18181b;
-  border-color:rgba(255,255,255,.09);
-  box-shadow:0 14px 36px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.35);
-}
 #${ROOT_ID} .apf-title{
-  display:flex;align-items:center;gap:6px;
+  display:flex;align-items:center;gap:7px;
   margin:0 22px 6px 0;
-  font-size:14px;font-weight:700;line-height:1.35;color:#0f172a;
+  font-size:14px;font-weight:600;line-height:1.4;
+  color:var(--ui-text-primary, #1d1d1f);
+  letter-spacing:-0.01em;
 }
-.dark #${ROOT_ID} .apf-title{color:#f4f4f5}
 #${ROOT_ID} .apf-dot{
-  flex:none;width:7px;height:7px;border-radius:50%;
-  background:#1677ff;box-shadow:0 0 0 3px rgba(22,119,255,.16);
+  flex:none;width:6px;height:6px;border-radius:50%;
+  background:var(--ui-accent, #0071e3);
+  box-shadow:0 0 0 3px var(--ui-accent-soft, rgba(0,113,227,.14));
 }
 #${ROOT_ID} .apf-desc{
   margin:0 0 12px;
-  font-size:12px;line-height:1.6;color:#64748b;
+  font-size:12px;line-height:1.6;
+  color:var(--ui-text-muted, #6e6e73);
 }
-.dark #${ROOT_ID} .apf-desc{color:#a1a1aa}
+/* 按钮：站点主色纯色，不用渐变 */
 #${ROOT_ID} .apf-go{
   display:flex;align-items:center;justify-content:center;gap:6px;
-  width:100%;height:40px;
-  border:0;border-radius:10px;
-  background:linear-gradient(135deg,#1677ff,#0b57d0);
-  color:#fff;font-size:14px;font-weight:600;
+  width:100%;height:38px;
+  border:0;border-radius:var(--ui-radius-md, .75rem);
+  background:var(--ui-accent, #0071e3);
+  color:var(--ui-text-on-accent, #fff);
+  font-size:13px;font-weight:600;
   text-decoration:none;cursor:pointer;
-  box-shadow:0 6px 16px rgba(22,119,255,.28);
-  transition:transform .15s ease,box-shadow .15s ease;
+  transition:background-color .15s ease;
 }
-#${ROOT_ID} .apf-go:hover{transform:translateY(-1px);box-shadow:0 9px 22px rgba(22,119,255,.34)}
-#${ROOT_ID} .apf-go:active{transform:translateY(0)}
+#${ROOT_ID} .apf-go:hover{background:var(--ui-accent-hover, #0067d2)}
+#${ROOT_ID} .apf-go:active{opacity:.92}
 #${ROOT_ID} .apf-close{
   position:absolute;top:9px;right:9px;
   width:22px;height:22px;padding:0;
   display:flex;align-items:center;justify-content:center;
-  border:0;border-radius:50%;
-  background:rgba(15,23,42,.06);
-  color:#64748b;font-size:13px;line-height:1;cursor:pointer;
-  transition:background .15s ease,color .15s ease;
+  border:0;border-radius:999px;
+  background:var(--ui-bg-soft, #f2f2f4);
+  color:var(--ui-text-muted, #6e6e73);
+  font-size:11px;line-height:1;cursor:pointer;
+  transition:background-color .15s ease,color .15s ease;
 }
-#${ROOT_ID} .apf-close:hover{background:rgba(15,23,42,.12);color:#0f172a}
-.dark #${ROOT_ID} .apf-close{background:rgba(255,255,255,.1);color:#d4d4d8}
+#${ROOT_ID} .apf-close:hover{
+  background:var(--ui-bg-muted, #ececf0);
+  color:var(--ui-text-primary, #1d1d1f);
+}
 #${ROOT_ID} .apf-pill{
   display:inline-flex;align-items:center;gap:7px;
-  height:42px;padding:0 17px;
-  border:0;border-radius:999px;
-  background:linear-gradient(135deg,#1677ff,#0b57d0);
-  color:#fff;font-size:13px;font-weight:600;cursor:pointer;
-  box-shadow:0 8px 22px rgba(22,119,255,.32);
-  transition:transform .15s ease,box-shadow .15s ease;
+  height:40px;padding:0 16px;
+  border:1px solid var(--ui-border, rgba(0,0,0,.12));
+  border-radius:999px;
+  background:var(--ui-bg-elevated, #fff);
+  color:var(--ui-text-primary, #1d1d1f);
+  font-size:13px;font-weight:600;cursor:pointer;
+  box-shadow:var(--ui-shadow-soft, 0 12px 30px -24px rgba(0,0,0,.28));
+  transition:border-color .15s ease,background-color .15s ease;
 }
-#${ROOT_ID} .apf-pill:hover{transform:translateY(-1px);box-shadow:0 11px 26px rgba(22,119,255,.38)}
-#${ROOT_ID} .apf-pill svg{flex:none}
+#${ROOT_ID} .apf-pill:hover{
+  border-color:var(--ui-border-strong, rgba(0,0,0,.2));
+  background:var(--ui-bg-soft, #f2f2f4);
+}
+#${ROOT_ID} .apf-pill svg{color:var(--ui-accent, #0071e3)}
+#${ROOT_ID} .apf-go svg{flex:none}
 @keyframes apf-pop{
-  from{opacity:0;transform:translateY(6px) scale(.97)}
-  to{opacity:1;transform:translateY(0) scale(1)}
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:translateY(0)}
 }
 @media (prefers-reduced-motion:reduce){
   #${ROOT_ID} .apf-card{animation:none}
-  #${ROOT_ID} .apf-go,#${ROOT_ID} .apf-pill{transition:none}
 }
 `
 
-const WALLET_ICON =
+const ICON =
   '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M16 15h2"/></svg>'
 
 function readCollapsed(): boolean {
@@ -159,14 +168,14 @@ function buildRoot(): HTMLElement {
 
   const desc = document.createElement('p')
   desc.className = 'apf-desc'
-  desc.textContent = '人民币付款请走合作分店，支付宝 / 微信一键直达。'
+  desc.textContent = '需人民币付款，请前往支付宝 / 微信分店下单。'
 
   const go = document.createElement('a')
   go.className = 'apf-go'
   go.href = ENTRY_URL
   go.target = '_blank'
   go.rel = 'noopener noreferrer'
-  go.innerHTML = WALLET_ICON + '<span>支付宝 / 微信</span>'
+  go.innerHTML = ICON + '<span>支付宝 / 微信分店</span>'
 
   card.appendChild(close)
   card.appendChild(title)
@@ -176,7 +185,7 @@ function buildRoot(): HTMLElement {
   const pill = document.createElement('button')
   pill.type = 'button'
   pill.className = 'apf-pill'
-  pill.innerHTML = WALLET_ICON + '<span>支付宝 / 微信</span>'
+  pill.innerHTML = ICON + '<span>支付宝 / 微信</span>'
 
   root.appendChild(card)
   root.appendChild(pill)
@@ -198,8 +207,9 @@ function buildRoot(): HTMLElement {
   return root
 }
 
-function shouldHide(pathname: string): boolean {
-  return HIDE_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+/** 只在首页展示；结算、支付、分销控制台等页面一律不渲染 */
+function isHomePath(pathname: string): boolean {
+  return pathname === '/' || pathname === ''
 }
 
 export function mountAltPayFloat(): void {
@@ -210,12 +220,12 @@ export function mountAltPayFloat(): void {
   const root = buildRoot()
   document.body.appendChild(root)
 
-  let lastPath = ''
+  let lastPath: string | null = null
   const sync = () => {
     const path = window.location.pathname
     if (path === lastPath) return
     lastPath = path
-    root.hidden = shouldHide(path)
+    root.hidden = !isHomePath(path)
   }
   sync()
   window.setInterval(sync, PATH_POLL_MS)
