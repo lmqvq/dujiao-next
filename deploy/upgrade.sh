@@ -16,14 +16,9 @@ set -euo pipefail
 APP_DIR=/opt/lldcardujie-next
 BK_ROOT=$APP_DIR/backup
 CONTAINER=lldcardujie-next
-# 镜像仓库优先级：环境变量 > /opt/lldcard-deploy/image-repo > 官方默认
-if [ -z "${IMAGE_REPO:-}" ]; then
-  if [ -s /opt/lldcard-deploy/image-repo ]; then
-    IMAGE_REPO=$(tr -d '[:space:]' < /opt/lldcard-deploy/image-repo)
-  else
-    IMAGE_REPO=dujiaonext/dujiao-next
-  fi
-fi
+# 默认用自建镜像（含 lldcard 分支的定制补丁）；要升官方镜像时：
+#   IMAGE_REPO=dujiaonext/dujiao-next ./upgrade.sh apply v1.6.2
+IMAGE_REPO=${IMAGE_REPO:-ghcr.io/lmqvq/dujiao-next}
 HEALTH_TIMEOUT=120
 
 c_ok()   { printf '\033[1;32m%s\033[0m\n' "$*"; }
@@ -107,8 +102,7 @@ cmd_apply() {
   new_id=$(docker inspect --format '{{.Id}}' "$IMAGE_REPO:$tag")
 
   c_info "切换 compose 到 $tag"
-  # 只替换第一处 image:（app 服务），redis 那行不动；兼容从官方仓库切到自建仓库
-  sed -i "0,/^\([[:space:]]*\)image: .*/s||\1image: ${IMAGE_REPO}:${tag}|" "$APP_DIR/compose.yaml"
+  sed -i -E "s|^([[:space:]]*)image:.*dujiao-next.*$|\1image: ${IMAGE_REPO}:${tag}|" "$APP_DIR/compose.yaml"
   python3 - "$APP_DIR/compose.override.yaml" "$new_id" <<'PY'
 import json, sys
 path, new_id = sys.argv[1], sys.argv[2]
