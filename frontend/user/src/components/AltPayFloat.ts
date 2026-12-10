@@ -212,20 +212,38 @@ function isHomePath(pathname: string): boolean {
   return pathname === '/' || pathname === ''
 }
 
+/**
+ * 挂载点选择：
+ * atelier / vault 模板把 --ui-* 令牌覆盖在 .atelier-scope / .vault-scope 容器内，
+ * 挂在 body 上取不到覆盖值，会退回站点默认色。所以优先挂进模板容器，
+ * 容器不存在（classic 模板）时退回 body。
+ */
+function resolveHost(): HTMLElement {
+  const scope =
+    document.querySelector<HTMLElement>('.atelier-scope') ||
+    document.querySelector<HTMLElement>('.vault-scope')
+  return scope || document.body
+}
+
 export function mountAltPayFloat(): void {
   if (typeof document === 'undefined') return
   if (document.getElementById(ROOT_ID)) return
 
   injectStyle()
   const root = buildRoot()
-  document.body.appendChild(root)
+  resolveHost().appendChild(root)
 
   let lastPath: string | null = null
   const sync = () => {
+    // 模板切换会重建容器，这里跟随重挂，保证始终在正确的变量作用域内
+    const host = resolveHost()
+    if (root.parentElement !== host) host.appendChild(root)
+
     const path = window.location.pathname
-    if (path === lastPath) return
-    lastPath = path
-    root.hidden = !isHomePath(path)
+    if (path !== lastPath) {
+      lastPath = path
+      root.hidden = !isHomePath(path)
+    }
   }
   sync()
   window.setInterval(sync, PATH_POLL_MS)
