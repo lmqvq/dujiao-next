@@ -1,0 +1,49 @@
+# Cloudflare Tunnel —— 绕开被上游丢包的入站 443，改由服务器主动出站连 CF
+#
+# 背景：2026-12-10 起机房上游对源站 80/443 入站大面积丢包，CF 回源超时返回 522/525。
+#       服务器出站正常（ping 1.1.1.1 ≈ 2.4ms），因此改用隧道回源。
+#
+# 部署位置：/etc/cloudflared/config.yml
+# 服务单元：/etc/systemd/system/cloudflared.service（Type=notify, TimeoutStartSec=120）
+# 注意：本机 UDP 出站被阻断，QUIC 不可用，必须显式 protocol: http2
+#
+# tunnel: 74d0a7d8-20e7-4c25-bb31-efd77eda2292
+# 凭据：/root/.cloudflared/74d0a7d8-20e7-4c25-bb31-efd77eda2292.json（不入库）
+
+tunnel: 74d0a7d8-20e7-4c25-bb31-efd77eda2292
+credentials-file: /root/.cloudflared/74d0a7d8-20e7-4c25-bb31-efd77eda2292.json
+
+# 本机 UDP 被阻断，强制走 TCP 上的 HTTP/2
+protocol: http2
+
+metrics: 127.0.0.1:20241
+loglevel: info
+transport-loglevel: warn
+
+originRequest:
+  connectTimeout: 10s
+  tlsTimeout: 10s
+  tcpKeepAlive: 30s
+  keepAliveConnections: 16
+  keepAliveTimeout: 90s
+  noHappyEyeballs: false
+
+ingress:
+  # 卡网主站 → 本机 Caddy（保留 SEO 预渲染、缓存头、敏感路径屏蔽等全部逻辑）
+  - hostname: lldcard.cc.cd
+    service: https://127.0.0.1:443
+    originRequest:
+      originServerName: lldcard.cc.cd
+      noTLSVerify: true
+      httpHostHeader: lldcard.cc.cd
+
+  # 支付后台 → 同一个 Caddy，按 Host 分流到 8321
+  - hostname: pay.lldcard.cc.cd
+    service: https://127.0.0.1:443
+    originRequest:
+      originServerName: pay.lldcard.cc.cd
+      noTLSVerify: true
+      httpHostHeader: pay.lldcard.cc.cd
+
+  # 其余一律 404，避免隧道被当成通用出口
+  - service: http_status:404
