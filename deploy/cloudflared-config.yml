@@ -7,11 +7,11 @@
 # 服务单元：/etc/systemd/system/cloudflared.service（Type=notify, TimeoutStartSec=120）
 # 注意：本机 UDP 出站被阻断，QUIC 不可用，必须显式 protocol: http2
 #
-# tunnel: 74d0a7d8-20e7-4c25-bb31-efd77eda2292
-# 凭据：/root/.cloudflared/74d0a7d8-20e7-4c25-bb31-efd77eda2292.json（不入库）
+# tunnel: __TUNNEL_UUID__
+# 凭据：/root/.cloudflared/__TUNNEL_UUID__.json（不入库）
 
-tunnel: 74d0a7d8-20e7-4c25-bb31-efd77eda2292
-credentials-file: /root/.cloudflared/74d0a7d8-20e7-4c25-bb31-efd77eda2292.json
+tunnel: __TUNNEL_UUID__
+credentials-file: /root/.cloudflared/__TUNNEL_UUID__.json
 
 # 本机 UDP 被阻断，强制走 TCP 上的 HTTP/2
 protocol: http2

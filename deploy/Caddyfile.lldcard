@@ -1,3 +1,13 @@
+# lldcard.cc.cd 站点配置模板（Caddy）
+#
+# 本文件是脱敏模板，不是线上真实配置。部署时替换两个占位符后放到
+#   /etc/caddy/sites/lldcard.cc.cd.caddy
+#
+#   __ADMIN_PATH__    后台路径，形如 /manage-<随机串>，与 config.yml 的 web.admin_path 一致
+#   __INDEXNOW_KEY__  IndexNow 验证 key（openssl rand -hex 16），用于 Bing/Yandex 提交
+#
+# 真实值只存在于服务器本地，不进版本库。
+
 lldcard.cc.cd {
 	tls {
 		protocols tls1.2 tls1.3
@@ -24,6 +34,13 @@ lldcard.cc.cd {
 		file_server
 	}
 
+
+	# IndexNow 验证文件（Bing / Yandex 提交用，内容即 key 本身）
+	handle /__INDEXNOW_KEY__.txt {
+		root * /var/www/lldcard-seo
+		rewrite * /__INDEXNOW_KEY__.txt
+		file_server
+	}
 	handle /llms.txt {
 		root * /var/www/lldcard-seo
 		rewrite * /llms.txt
@@ -43,7 +60,7 @@ lldcard.cc.cd {
 	@seo_bot {
 		method GET HEAD
 		header_regexp User-Agent (?i)(gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|anthropic-ai|perplexitybot|perplexity-user|google-extended|googlebot|bingbot|baiduspider|yandexbot|duckduckbot|applebot|slurp|bytespider|petalbot|amazonbot|ccbot|cohere-ai|youbot|diffbot|kimi|deepseek)
-		not path /api/* /uploads/* /assets/* /health /sitemap.xml /admin/* /manage-6b7a24998632/*
+		not path /api/* /uploads/* /assets/* /health /sitemap.xml /admin/* __ADMIN_PATH__/*
 	}
 
 	handle @seo_bot {
@@ -57,7 +74,17 @@ lldcard.cc.cd {
 	}
 
 	handle {
-		reverse_proxy 127.0.0.1:8320 {
+		# 旧博客地址 301 -> 新地址（保留搜索引擎收录）
+	@blog_legacy_1 path /blog/feiquka-shi-shenme /blog/feiquka-shi-shenme/*
+	redir @blog_legacy_1 /blog/official-direct-topup-guide 301
+
+	@blog_legacy_2 path /blog/chatgpt-feiqu-meiqu-jiage /blog/chatgpt-feiqu-meiqu-jiage/* /blog/official-direct-vs-us-pricing /blog/official-direct-vs-us-pricing/*
+	redir @blog_legacy_2 /blog/official-direct-topup-guide 301
+
+	@blog_legacy_3 path /blog/daichong-kaopu-ma /blog/daichong-kaopu-ma/*
+	redir @blog_legacy_3 /blog/official-activation-reliable 301
+
+	reverse_proxy 127.0.0.1:8320 {
 			health_uri /health
 			health_interval 30s
 			health_timeout 10s
@@ -76,6 +103,28 @@ lldcard.cc.cd {
 			unhealthy_status 500 502 503 504
 		}
 	}
+
+	# 后台入口：禁止搜索引擎与 AI 爬虫索引
+	# 自定义后台路径本身就是一层防护，不能让 robots/sitemap/爬虫把它公开。
+	@admin_entry path __ADMIN_PATH__ __ADMIN_PATH__/*
+	header @admin_entry X-Robots-Tag "noindex, nofollow, noarchive"
+
+	# sitemap / robots 不缓存，避免 slug 变更后被 CDN 回旧内容
+	@sitemap_nocache path /sitemap.xml /robots.txt
+	header @sitemap_nocache Cache-Control "no-cache, no-store, must-revalidate"
+	header @sitemap_nocache Pragma "no-cache"
+
+	# 旧分类地址 301 -> 新地址
+	@cat_legacy path "/categories/ChatGPT Philippine Card Payment"
+	redir @cat_legacy /categories/chatgpt-official-direct-topup 301
+
+	@cat_legacy_enc path "/categories/ChatGPT%20Philippine%20Card%20Payment"
+	redir @cat_legacy_enc /categories/chatgpt-official-direct-topup 301
+
+	# ---- uploads 静态资源：文件名是 UUID，内容不变，长缓存避免每次回源 ----
+	@uploads_cache path /uploads/*
+	header @uploads_cache Cache-Control "public, max-age=31536000, immutable"
+	header @uploads_cache X-Content-Type-Options "nosniff"
 
 	encode zstd gzip
 
